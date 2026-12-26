@@ -1,0 +1,1594 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Investment Tracker</title>
+<style>
+:root{
+  --bg:#f7f3ec;
+  --card:#fffdfa;
+  --border:#e8ddcd;
+  --text:#4a4237;
+  --muted:#948a78;
+  --accent:#a9895f;
+  --accent-dark:#8a6c45;
+  --accent-soft:#f1e6d3;
+  --header:#8a6c45;
+}
+body{font-family:'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:24px}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+.scroll{overflow-x:auto}
+.tab{padding:8px 18px;background:var(--accent-soft);border-radius:8px;cursor:pointer;color:var(--accent-dark);font-weight:500}
+.tab.active{background:var(--accent-dark);color:#fff}
+.card{background:var(--card);border-radius:12px;padding:18px 20px;margin-bottom:20px;box-shadow:0 1px 4px rgba(0,0,0,0.05);border:1px solid var(--border)}
+h2{margin-top:0;font-size:15px;color:var(--accent-dark);font-weight:600;letter-spacing:.2px}
+label{display:block;font-size:12px;margin:8px 0 4px;color:var(--muted)}
+input,select{width:100%;padding:8px;border-radius:7px;border:1px solid var(--border);background:#fcfdfc;color:var(--text);box-sizing:border-box}
+input:focus,select:focus{outline:none;border-color:var(--accent)}
+button{margin-top:12px;padding:10px 18px;border:none;border-radius:7px;background:var(--accent-dark);color:white;cursor:pointer;font-weight:600}
+button:hover{background:var(--header)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--muted);font-weight:600;text-transform:uppercase;font-size:11px;letter-spacing:.3px}
+th,td{padding:9px 8px;border-bottom:1px solid var(--border);text-align:right}
+th:first-child,td:first-child{text-align:left}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.filterRow{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;max-width:340px}
+.topbar{display:flex;justify-content:flex-end;gap:8px;margin-bottom:14px}
+.small{padding:6px 12px;font-size:12px;background:var(--accent-soft);color:var(--accent-dark);border-radius:6px}
+tr.fundrow{cursor:pointer}
+tr.fundrow:hover{background:var(--accent-soft)}
+.history{background:#fafbfa}
+.calc{font-size:12px;color:var(--muted);margin-top:6px}
+.help{font-size:11.5px;color:var(--muted);margin:-6px 0 14px;line-height:1.5}
+.overviewGrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:6px}
+.stat{background:var(--accent-soft);border-radius:10px;padding:14px 16px}
+.stat .label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.3px}
+.stat .value{font-size:20px;font-weight:700;color:var(--accent-dark);margin-top:4px}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button class="small" onclick="exportBackup()">Export Backup</button>
+  <input type="file" id="importFile" style="display:none" onchange="importBackup(event)">
+  <button class="small" onclick="document.getElementById('importFile').click()">Import Backup</button>
+</div>
+
+<div class="tabs">
+  <div class="tab active" id="tabRoleBtn" onclick="switchTab('role')">Role</div>
+  <div class="tab" id="tabFundsBtn" onclick="switchTab('funds')">Mutual Funds</div>
+  <div class="tab" id="tabProjectedBtn" onclick="switchTab('projected')">Mutual Funds Projected</div>
+  <div class="tab" id="tabDecisionBtn" onclick="switchTab('decision')">Decision Tracker</div>
+  <div class="tab" id="tabSalaryBtn" onclick="switchTab('salary')">Salary</div>
+</div>
+
+<div id="roleTabContent" class="card">
+  <h2>Select Role</h2>
+  <div class="help">Edit: shows all add/edit/update blocks. View: hides add/edit blocks, shows only read-only summaries.</div>
+  <div class="row" style="grid-template-columns:1fr">
+    <div>
+      <label>Role</label>
+      <select id="roleSelect">
+        <option value="edit">Edit (add &amp; view everything)</option>
+        <option value="view">View (view-only blocks)</option>
+      </select>
+    </div>
+  </div>
+  <button onclick="applyRole()">Continue</button>
+</div>
+
+<div id="fundsTabContent" style="display:none">
+
+<div class="card edit-only">
+  <h2>Add Transaction</h2>
+  <div class="help">Log one buy/sell/dividend event. Buy: price = cost/unit paid. Sell: price = selling price/unit (doesn't change your cost basis). Dividend: extra units credited, cost/unit optional. To fix a mistake later, use Edit on that transaction in Holdings Summary (fund/folio/ISIN can't be changed there).</div>
+  <div class="row">
+    <div>
+      <label>Fund Name</label>
+      <input id="fundName" placeholder="e.g. Parag Parikh Flexi Cap">
+    </div>
+    <div>
+      <label>Folio Number</label>
+      <input id="folioNumber" placeholder="e.g. 12345678">
+    </div>
+    <div>
+      <label>ISIN</label>
+      <input id="isinNumber" placeholder="e.g. INF200K01158">
+    </div>
+    <div>
+      <label>Type</label>
+      <select id="txnType" onchange="updateLabels()">
+        <option value="buy">Buy</option>
+        <option value="sell">Sell</option>
+        <option value="dividend">Dividend Credit (units)</option>
+      </select>
+    </div>
+    <div>
+      <label>Units</label>
+      <input id="units" type="number" step="any" placeholder="Units" oninput="updateCalc()">
+    </div>
+    <div>
+      <label id="priceLabel">Cost Price (per unit ₹)</label>
+      <input id="pricePerUnit" type="number" step="any" placeholder="Price per unit" oninput="updateCalc()">
+    </div>
+    <div>
+      <label>Transaction Date</label>
+      <input id="txnDate" type="date">
+    </div>
+    <div>
+      <label>Comment (optional)</label>
+      <input id="txnNote" placeholder="e.g. moved to Fund B / withdrawn">
+    </div>
+    <div id="editReasonWrap" style="display:none">
+      <label>Reason for Edit</label>
+      <input id="editReason" placeholder="Why is this transaction being edited?">
+    </div>
+  </div>
+  <div class="calc" id="calcDisplay"></div>
+  <button id="txnSubmitBtn" onclick="addTxn()">Add</button>
+  <button id="cancelEditBtn" class="small" style="display:none;margin-left:8px" onclick="cancelEdit()">Cancel Edit</button>
+</div>
+
+<div class="card edit-only">
+  <h2>Add Unit Rate (NAV)</h2>
+  <div class="help">Record the market rate for a fund on a given date — used to value your holdings and compute P&amp;L. One rate per fund per month recommended.</div>
+  <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+    <div>
+      <label>Fund</label>
+      <select id="navFund"></select>
+    </div>
+    <div>
+      <label>Unit Price (₹)</label>
+      <input id="navRate" type="number" step="any" placeholder="Current rate">
+    </div>
+    <div>
+      <label>As on Date</label>
+      <input id="navDate" type="date">
+    </div>
+  </div>
+  <button onclick="addNav()">Add Rate</button>
+</div>
+
+<div class="card edit-only">
+  <h2>Fund Name / Folio / ISIN Update</h2>
+  <div class="help">Use when a fund is renamed or your folio/ISIN changes. Links old and new records so all tables show them as one fund under the latest name.</div>
+  <div class="row">
+    <div>
+      <label>Select Fund</label>
+      <select id="changeFundSelect"></select>
+    </div>
+    <div>
+      <label>New Fund Name</label>
+      <input id="newFundName" placeholder="Leave blank to keep same">
+    </div>
+    <div>
+      <label>New Folio Number</label>
+      <input id="newFundFolio" placeholder="Leave blank to keep same">
+    </div>
+    <div>
+      <label>New ISIN</label>
+      <input id="newFundIsin" placeholder="Leave blank to keep same">
+    </div>
+    <div>
+      <label>Effective Date</label>
+      <input id="changeDate" type="date">
+    </div>
+  </div>
+  <button onclick="applyFundChange()">Apply Update</button>
+</div>
+
+<div class="card">
+  <h2>Fund Change Log</h2>
+  <div class="help">Audit trail of every name/folio/ISIN change applied above.</div>
+  <table>
+    <thead><tr><th>Fund (Current)</th><th>Previous Name</th><th>Previous Folio</th><th>Previous ISIN</th><th>New Name</th><th>New Folio</th><th>New ISIN</th><th>Effective Date</th></tr></thead>
+    <tbody id="changeLogBody"></tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>NAV History &amp; Valuation</h2>
+  <div class="help">One row per fund (latest rate). Click to expand full rate history. Current Value = units × rate. Unrealised P&amp;L = value minus cost of the units still held (moves with NAV). Realised P&amp;L = profit on units already sold, oldest first (NAV does not change it).</div>
+  <table>
+    <thead><tr><th>Fund</th><th>Folio</th><th>ISIN</th><th>Latest Date</th><th>Latest Rate (₹)</th><th>Units</th><th>Avg Cost/Unit (₹)</th><th>Current Value (₹)</th><th>Cost Price (₹)</th><th>Current Amount Invested (₹)</th><th>Unrealised P&amp;L per Unit (₹)</th><th>Unrealised P&amp;L Total (₹)</th><th>Realised P&amp;L (₹)</th></tr></thead>
+    <tbody id="navBody"></tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Holdings Summary (click a fund for history)</h2>
+  <div class="help">All-time totals per fund, regardless of date. Click a row to see every transaction for that fund.</div>
+  <table id="summaryTable">
+    <thead><tr><th>Fund</th><th>Folio</th><th>ISIN</th><th>Total Purchased Units</th><th>Total Sold Units</th><th>Total Cost Price (₹)</th><th>Current Amount Invested (₹)</th><th>Total Sold Price (₹)</th><th>Realised P&amp;L (₹)</th></tr></thead>
+    <tbody></tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Transaction Edit Log</h2>
+  <div class="help">Audit trail of every edited transaction — shows old vs. new values and the stated reason.</div>
+  <table>
+    <thead><tr><th>Edited On</th><th>Fund</th><th>Prev Date</th><th>New Date</th><th>Prev Type</th><th>New Type</th><th>Prev Units</th><th>New Units</th><th>Prev Price/Unit</th><th>New Price/Unit</th><th>Reason</th></tr></thead>
+    <tbody id="txnEditLogBody"></tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Period Overview</h2>
+  <div class="help">Pick Year (+ optional Month) to see totals for just that period. Leave both blank for all-time. <b>Year here means calendar year (January–December).</b></div>
+  <div class="filterRow">
+    <div>
+      <label>Month</label>
+      <select id="filterMonth" onchange="renderOverview()">
+        <option value="">All Months</option>
+        <option value="1">January</option><option value="2">February</option>
+        <option value="3">March</option><option value="4">April</option>
+        <option value="5">May</option><option value="6">June</option>
+        <option value="7">July</option><option value="8">August</option>
+        <option value="9">September</option><option value="10">October</option>
+        <option value="11">November</option><option value="12">December</option>
+      </select>
+    </div>
+    <div>
+      <label>Year</label>
+      <select id="filterYear" onchange="renderOverview()">
+        <option value="">All Years</option>
+      </select>
+    </div>
+  </div>
+  <div class="overviewGrid">
+    <div class="stat">
+      <div class="label">Total Cost Price</div>
+      <div class="value" id="overviewCost">₹0.00</div>
+    </div>
+    <div class="stat">
+      <div class="label">Total Sold Price</div>
+      <div class="value" id="overviewSold">₹0.00</div>
+    </div>
+  </div>
+  <table style="margin-top:16px">
+    <thead><tr><th>Fund</th><th>Folio</th><th>ISIN</th><th>Purchased Units</th><th>Sold Units</th><th>Cost Price (₹)</th><th>Current Amount Invested (₹)</th><th>Sold Price (₹)</th></tr></thead>
+    <tbody id="overviewFundBody"></tbody>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Value Trend</h2>
+  <div class="help">Line chart of value over time. Cost Price = money invested; NAV-based Value = units × latest NAV up to that month or year end; NAV Rate = the fund's raw rate only (isolates fund performance from your buying activity — requires a single fund selected). No fund = whole portfolio (rate option excluded). <b>Year here means calendar year (January–December).</b></div>
+  <div class="row" style="grid-template-columns:1fr 1fr 1fr">
+    <div>
+      <label>Metric</label>
+      <select id="trendMetric" onchange="renderTrend()">
+        <option value="cost">Cost Price</option>
+        <option value="current">NAV-based Value</option>
+        <option value="rate">NAV Rate (fund only)</option>
+      </select>
+    </div>
+    <div>
+      <label>Fund</label>
+      <select id="trendFund" onchange="renderTrend()"><option value="">All Funds (Portfolio)</option></select>
+    </div>
+    <div>
+      <label>Year</label>
+      <select id="trendYear" onchange="renderTrend()"><option value="">All Years</option></select>
+    </div>
+  </div>
+  <div id="trendChartContainer" style="margin-top:14px"></div>
+</div>
+
+</div>
+
+<div id="projectedTabContent" style="display:none">
+
+<div class="card">
+  <h2>Mutual Funds Projected</h2>
+  <div class="help">Invested Till = which transactions to include (snapshot cutoff). Projected Year/Month = the date you're valuing as of (drives growth &amp; NAV lookup). Assumed Return % is per fund, editable. <b>Both Invested Till Year and Projected Year mean calendar year (January–December).</b> With a year but no month, Invested Till runs to 31 December.</div>
+  <div class="row">
+    <div>
+      <label>Fund</label>
+      <select id="projFund" onchange="onProjFundChange()"></select>
+    </div>
+    <div>
+      <label>Assumed Annual Return (%)</label>
+      <input id="projRate" type="number" step="any" onchange="saveProjRate()">
+    </div>
+    <div>
+      <label>Invested Till — Year</label>
+      <select id="projInvestedYear" onchange="onProjInvestedYearChange()"><option value="">Till Date (all transactions)</option></select>
+    </div>
+    <div>
+      <label>Invested Till — Month</label>
+      <select id="projInvestedMonth" onchange="renderProjected()"><option value="">Whole Year</option></select>
+    </div>
+    <div>
+      <label>Projected Year</label>
+      <select id="projYear" onchange="renderProjected()"></select>
+    </div>
+    <div>
+      <label>Projected Month</label>
+      <select id="projMonth" onchange="renderProjected()">
+        <option value="3">March</option><option value="1">January</option><option value="2">February</option>
+        <option value="4">April</option><option value="5">May</option><option value="6">June</option>
+        <option value="7">July</option><option value="8">August</option><option value="9">September</option>
+        <option value="10">October</option><option value="11">November</option><option value="12">December</option>
+      </select>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2 id="projTableTitle">Lot-wise Projection</h2>
+  <div class="help">Each buy/dividend = a lot. Open = still growing at the assumed rate to your target date. Closed = that portion was sold, growth stops at sale (frozen value, no projection). Total Actual pulls the real NAV rate for that exact fund+year+month; shows a message if none exists.</div>
+  <table>
+    <thead><tr><th>Date</th><th>Units</th><th>Invested (₹)</th><th>Status</th><th>Elapsed (yrs)</th><th>Projected Value (₹)</th></tr></thead>
+    <tbody id="projBody"></tbody>
+  </table>
+  <div class="overviewGrid" style="margin-top:16px">
+    <div class="stat">
+      <div class="label">Total Projected Value (Open Lots)</div>
+      <div class="value" id="projTotalProjected">₹0.00</div>
+    </div>
+    <div class="stat">
+      <div class="label">Total Actual Value (as of same date)</div>
+      <div class="value" id="projTotalActual">₹0.00</div>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<div id="decisionTabContent" style="display:none">
+<div class="card edit-only">
+  <h2 id="decisionFormTitle">Add Decision</h2>
+  <div class="help">Log any financial decision — a thought, a to-do, or something already done. Marking a Mutual Fund decision "Done" hands you off to Add Transaction, prefilled.</div>
+  <div class="row">
+    <div>
+      <label>Instrument Type</label>
+      <select id="decType" onchange="onDecTypeChange()">
+        <option value="mf">Mutual Fund</option><option value="stock">Stock</option>
+        <option value="rd">RD</option><option value="fd">FD</option>
+      </select>
+    </div>
+    <div>
+      <label>Instrument</label>
+      <select id="decInstrumentSelect" onchange="onDecInstrumentSelectChange()"></select>
+      <input id="decInstrumentText" style="display:none" placeholder="e.g. TCS, HDFC RD">
+    </div>
+    <div>
+      <label>Activity</label>
+      <select id="decActivity"><option>Buy</option><option>Sell</option><option>Hold</option><option>Switch</option><option>Other</option></select>
+    </div>
+    <div>
+      <label>Status</label>
+      <select id="decStatus" onchange="onDecStatusChange()"><option>To-do</option><option>Just a Thought</option><option>Done</option></select>
+    </div>
+    <div id="decDateWrap" style="display:none">
+      <label>Date</label>
+      <input id="decDate" type="date">
+    </div>
+    <div>
+      <label>Reasoning</label>
+      <input id="decReasoning" placeholder="Why this decision?">
+    </div>
+  </div>
+  <button id="decSubmitBtn" onclick="saveDecision()">Save Decision</button>
+  <button id="decCancelBtn" class="small" style="display:none;margin-left:8px" onclick="cancelDecisionEdit()">Cancel Edit</button>
+</div>
+
+<div class="card">
+  <h2>Decisions</h2>
+  <table>
+    <thead><tr><th>Type</th><th>Instrument</th><th>Activity</th><th>Status</th><th>Date</th><th>Reasoning</th><th class="edit-only">Action</th></tr></thead>
+    <tbody id="decisionBody"></tbody>
+  </table>
+</div>
+</div>
+
+<div id="salaryTabContent" style="display:none">
+<div class="card edit-only">
+  <h2>Employers</h2>
+  <div class="help">Add each employer once, then pick it from the list when adding salary. Removing one does not change past salary entries.</div>
+  <div class="row">
+    <div><label>Employer Name</label><input id="employerName"></div>
+  </div>
+  <button onclick="addEmployer()">Add Employer</button>
+  <div id="employerList" style="margin-top:10px"></div>
+</div>
+
+<div class="card edit-only">
+  <h2>Add Salary Credit</h2>
+  <div class="help">One entry per salary credit. Only the date and base salary are required. Gross = all earnings. Net = gross minus all deductions.</div>
+  <div class="row">
+    <div><label>Credit Date</label><input id="salDate" type="date"></div>
+    <div><label>Employer (optional)</label><select id="salEmployer"></select></div>
+  </div>
+  <h2 style="margin:16px 0 0">Earnings (₹)</h2>
+  <div class="row">
+    <div><label>Base Salary</label><input id="sal_base" type="number" step="any" min="0" oninput="updateSalaryCalc()"></div>
+    <div><label>HRA (optional)</label><input id="sal_hra" type="number" step="any" min="0" oninput="updateSalaryCalc()"></div>
+    <div><label>DA (optional)</label><input id="sal_da" type="number" step="any" min="0" oninput="updateSalaryCalc()"></div>
+    <div><label>Shift Allowance (optional)</label><input id="sal_shift" type="number" step="any" min="0" oninput="updateSalaryCalc()"></div>
+    <div><label>Leave Encashment (optional)</label><input id="sal_leave" type="number" step="any" min="0" oninput="updateSalaryCalc()"></div>
+    <div><label>Variable Pay (optional)</label><input id="sal_variable" type="number" step="any" min="0" oninput="updateSalaryCalc()"></div>
+    <div><label>Stocks (optional)</label><input id="sal_stocks" type="number" step="any" min="0" oninput="updateSalaryCalc()"></div>
+    <div><label>Other Allowance (optional)</label><input id="sal_other" type="number" step="any" min="0" oninput="updateSalaryCalc()"></div>
+  </div>
+  <h2 style="margin:16px 0 0">Deductions (₹)</h2>
+  <div class="row">
+    <div><label>EPFO (optional)</label><input id="sal_epf" type="number" step="any" min="0" oninput="updateSalaryCalc()"></div>
+    <div><label>Professional Tax (optional)</label><input id="sal_pt" type="number" step="any" min="0" oninput="updateSalaryCalc()"></div>
+    <div><label>Tax (optional)</label><input id="sal_tax" type="number" step="any" min="0" oninput="updateSalaryCalc()"></div>
+    <div><label>Extra Deduction (optional)</label><input id="sal_extra" type="number" step="any" min="0" oninput="updateSalaryCalc()"></div>
+    <div><label>Extra Deduction Details (optional)</label><input id="salExtraNote"></div>
+  </div>
+  <div class="calc" id="salCalc"></div>
+  <button id="salSubmitBtn" onclick="saveSalary()">Add Salary</button>
+  <button id="salCancelBtn" class="small" style="display:none;margin-left:8px" onclick="resetSalaryForm()">Cancel Edit</button>
+</div>
+
+<div class="card">
+  <h2>Career Earnings Till Date</h2>
+  <div class="help" id="salCareerInfo"></div>
+  <div class="row" id="salCareerStats"></div>
+</div>
+
+<div class="card">
+  <h2>Yearly View</h2>
+  <div class="help"><b>Year depends on Year Type:</b> Financial = April to March (FY 2025-26 is 1 April 2025 to 31 March 2026). Calendar = January to December. Entries are placed by credit date, and this also applies to Salary Entries below.</div>
+  <div class="filterRow">
+    <div><label>Year Type</label><select id="salYearType" onchange="renderSalary()"><option value="fy">Financial (Apr–Mar)</option><option value="cy">Calendar (Jan–Dec)</option></select></div>
+    <div><label>Year</label><select id="salYear" onchange="renderSalary()"></select></div>
+  </div>
+  <div class="row" id="salYearStats"></div>
+  <div class="scroll" style="margin-top:16px"><table>
+    <thead><tr><th>Year</th><th>Gross (₹)</th><th>Net (₹)</th><th>Tax (₹)</th><th>Prof. Tax (₹)</th><th>EPFO (₹)</th><th>Extra Deductions (₹)</th></tr></thead>
+    <tbody id="salYearBody"></tbody>
+  </table></div>
+</div>
+
+<div class="card">
+  <h2>Salary Entries</h2>
+  <div class="help">Entries for the year selected above.</div>
+  <div class="scroll"><table>
+    <thead><tr><th>Credit Date</th><th>Employer</th><th>Base</th><th>HRA</th><th>DA</th><th>Shift</th><th>Leave Enc.</th><th>Variable</th><th>Stocks</th><th>Other Allow.</th><th>Gross</th><th>EPFO</th><th>Prof. Tax</th><th>Tax</th><th>Extra</th><th>Net</th><th class="edit-only">Action</th></tr></thead>
+    <tbody id="salBody"></tbody>
+  </table></div>
+</div>
+</div>
+
+<div id="modalOverlay" style="display:none;position:fixed;inset:0;background:rgba(74,66,55,0.35);align-items:center;justify-content:center;z-index:50">
+  <div style="background:#fffdfa;border-radius:12px;padding:22px 24px;max-width:360px;box-shadow:0 6px 24px rgba(0,0,0,0.15)">
+    <div id="modalMsg" style="font-size:14px;margin-bottom:16px;color:#4a4237"></div>
+    <div id="modalBtns" style="display:flex;gap:10px;justify-content:flex-end"></div>
+  </div>
+</div>
+
+<script>
+let data = { transactions: [], navHistory: [], fundGroups: [], fundReturnRates: {}, transactionEditLog: [], decisions: [] };
+const KEY = "mf_transactions";
+let expandedFund = null;
+let editingTxnId = null;
+let overviewExpandedFund = null;
+let navExpandedFund = null;
+let currentRole = 'edit';
+
+function switchTab(tab){
+  document.getElementById('salaryTabContent').style.display = tab==='salary' ? 'block' : 'none';
+  document.getElementById('tabSalaryBtn').classList.toggle('active', tab==='salary');
+  if(tab==='salary') renderSalary();
+  document.getElementById('roleTabContent').style.display = tab==='role' ? 'block' : 'none';
+  document.getElementById('fundsTabContent').style.display = tab==='funds' ? 'block' : 'none';
+  document.getElementById('projectedTabContent').style.display = tab==='projected' ? 'block' : 'none';
+  document.getElementById('decisionTabContent').style.display = tab==='decision' ? 'block' : 'none';
+  document.getElementById('tabRoleBtn').classList.toggle('active', tab==='role');
+  document.getElementById('tabFundsBtn').classList.toggle('active', tab==='funds');
+  document.getElementById('tabProjectedBtn').classList.toggle('active', tab==='projected');
+  document.getElementById('tabDecisionBtn').classList.toggle('active', tab==='decision');
+  if(tab==='projected'){ populateProjFundDropdown(); onProjFundChange(); }
+  if(tab==='decision'){ populateDecFundDropdown(); renderDecisions(); }
+}
+
+function applyRoleVisibility(){
+  document.querySelectorAll('.edit-only').forEach(el => el.style.display = currentRole==='edit' ? '' : 'none');
+}
+
+function applyRole(){
+  currentRole = document.getElementById('roleSelect').value;
+  applyRoleVisibility();
+  switchTab('funds');
+}
+
+async function storageGet(key){
+  if(window.storage && typeof window.storage.get === 'function'){
+    try{ const r = await window.storage.get(key, false); if(r) return r; }catch(e){}
+  }
+  const raw = localStorage.getItem(key);
+  return raw ? {value: raw} : null;
+}
+
+async function storageSet(key, value){
+  if(window.storage && typeof window.storage.set === 'function'){
+    try{ await window.storage.set(key, value, false); return; }catch(e){}
+  }
+  localStorage.setItem(key, value);
+}
+
+function normalizeData(){
+  if(!data.transactions) data.transactions = [];
+  if(!data.navHistory) data.navHistory = [];
+  if(!data.fundGroups) data.fundGroups = [];
+  if(!data.fundReturnRates) data.fundReturnRates = {};
+  if(!data.transactionEditLog) data.transactionEditLog = [];
+  if(!data.decisions) data.decisions = [];
+  if(!data.salaries) data.salaries = [];
+  if(!data.employers) data.employers = Array.from(new Set(data.salaries.map(x=>x.employer).filter(Boolean)));
+  data.transactions.forEach(t => { if(!t.id) t.id = genId(); });
+  data.navHistory.forEach(n => { if(!n.id) n.id = genId(); });
+}
+
+async function load(){
+  try{
+    const r = await storageGet(KEY);
+    if(r && r.value) data = JSON.parse(r.value);
+  }catch(e){ data = { transactions: [], navHistory: [] }; }
+  normalizeData();
+  document.getElementById('txnDate').valueAsDate = new Date();
+  document.getElementById('navDate').valueAsDate = new Date();
+  document.getElementById('changeDate').valueAsDate = new Date();
+  updateLabels();
+  resetSalaryForm();
+  render();
+}
+
+async function save(){
+  await storageSet(KEY, JSON.stringify(data));
+}
+
+function updateLabels(){
+  const type = document.getElementById('txnType').value;
+  const lbl = document.getElementById('priceLabel');
+  if(type === 'buy') lbl.textContent = 'Cost Price (per unit ₹)';
+  else if(type === 'sell') lbl.textContent = 'Selling Price (per unit ₹)';
+  else lbl.textContent = 'Cost Price (per unit ₹) - optional';
+  updateCalc();
+}
+
+function updateCalc(){
+  const units = parseFloat(document.getElementById('units').value) || 0;
+  const price = parseFloat(document.getElementById('pricePerUnit').value) || 0;
+  const total = units * price;
+  document.getElementById('calcDisplay').textContent = total ? `Total: ₹${total.toFixed(2)}` : '';
+}
+
+function addTxn(){
+  const fund = document.getElementById('fundName').value.trim();
+  const folio = document.getElementById('folioNumber').value.trim();
+  const isin = document.getElementById('isinNumber').value.trim();
+  const type = document.getElementById('txnType').value;
+  const units = parseFloat(document.getElementById('units').value);
+  const pricePerUnit = parseFloat(document.getElementById('pricePerUnit').value) || 0;
+  const date = document.getElementById('txnDate').value || new Date().toISOString().slice(0,10);
+  const note = document.getElementById('txnNote').value.trim();
+  if(!fund || !units){ showModal('Please enter fund name and units.', [{label:'OK', onClick:()=>{}}]); return; }
+  const total = units * pricePerUnit;
+
+  if(editingTxnId){
+    const reason = document.getElementById('editReason').value.trim();
+    if(!reason){ showModal('Please enter a reason for this edit.', [{label:'OK', onClick:()=>{}}]); return; }
+    const idx = data.transactions.findIndex(t=>t.id===editingTxnId);
+    if(idx === -1){ cancelEdit(); return; }
+    const before = data.transactions[idx];
+    showModal('Save these changes to the transaction? This will be recorded in the Transaction Edit Log.', [
+      {label:'Cancel', secondary:true, onClick:()=>{}},
+      {label:'Save Changes', onClick:()=>{
+        data.transactionEditLog.push({
+          editedOn: new Date().toISOString().slice(0,10),
+          fund: getFundDisplay(getFundKey(before)).name,
+          reason,
+          prevDate: before.date, newDate: date,
+          prevType: before.type, newType: type,
+          prevUnits: before.units, newUnits: units,
+          prevPrice: before.pricePerUnit, newPrice: pricePerUnit
+        });
+        data.transactions[idx] = {...before, type, units, pricePerUnit, total, date, note};
+        save();
+        cancelEdit();
+        render();
+      }}
+    ]);
+    return;
+  }
+
+  data.transactions.push({id: genId(), fund, folio, isin, type, units, pricePerUnit, total, date, note});
+  save();
+  render();
+  document.getElementById('fundName').value='';
+  document.getElementById('folioNumber').value='';
+  document.getElementById('isinNumber').value='';
+  document.getElementById('units').value='';
+  document.getElementById('pricePerUnit').value='';
+  document.getElementById('txnNote').value='';
+  updateCalc();
+}
+
+function resolveFundKey(name, folio, isin){
+  const n = (name||'').trim().toLowerCase();
+  const f = (folio||'').trim();
+  const s = (isin||'').trim().toUpperCase();
+  let loose = null;
+  for(const g of data.fundGroups){
+    for(const h of g.history.concat(g.aliases||[])){
+      const hn = (h.name||'').trim().toLowerCase();
+      const hf = (h.folio||'').trim();
+      const hs = (h.isin||'').trim().toUpperCase();
+      if(!((s && hs && hs===s) || (n && hn && hn===n))) continue;
+      // A folio alone never links funds. If both sides have a folio, it must also match.
+      if(f && hf){ if(f===hf) return g.id; }
+      else if(!loose) loose = g.id;
+    }
+  }
+  return loose;
+}
+
+function getFundKey(item){
+  // NAV entries carry no folio/ISIN: keep them with the ungrouped fund of the same name, if there is one.
+  if(item.rate !== undefined && data.transactions.some(t=>t.fund===item.fund && !resolveFundKey(t.fund, t.folio, t.isin))) return item.fund;
+  return resolveFundKey(item.fund, item.folio, item.isin) || item.fund;
+}
+
+function getFundDisplay(key){
+  const g = data.fundGroups.find(x=>x.id===key);
+  if(g){
+    const last = g.history[g.history.length-1];
+    return {name: last.name, folio: last.folio || '', isin: last.isin || ''};
+  }
+  const matches = data.transactions.filter(t=>getFundKey(t)===key).sort((a,b)=>a.date.localeCompare(b.date));
+  const latest = matches.length ? matches[matches.length-1] : null;
+  return {name: key, folio: latest ? (latest.folio || '') : '', isin: latest ? (latest.isin || '') : ''};
+}
+
+function populateFundChangeDropdown(){
+  const sel = document.getElementById('changeFundSelect');
+  const current = sel.value;
+  const keys = Array.from(new Set(data.transactions.map(t=>getFundKey(t))));
+  sel.innerHTML = keys.map(k=>{
+    const d = getFundDisplay(k);
+    let label = d.name;
+    if(d.folio) label += ' (Folio: '+d.folio+')';
+    if(d.isin) label += ' [ISIN: '+d.isin+']';
+    return `<option value="${k}">${label}</option>`;
+  }).join('');
+  if(keys.includes(current)) sel.value = current;
+}
+
+function applyFundChange(){
+  const key = document.getElementById('changeFundSelect').value;
+  if(!key){ showModal('No fund available to update yet.', [{label:'OK', onClick:()=>{}}]); return; }
+  const disp = getFundDisplay(key);
+  const newName = document.getElementById('newFundName').value.trim() || disp.name;
+  const newFolio = document.getElementById('newFundFolio').value.trim() || disp.folio;
+  const newIsin = document.getElementById('newFundIsin').value.trim() || disp.isin;
+  const date = document.getElementById('changeDate').value || new Date().toISOString().slice(0,10);
+  if(newName === disp.name && newFolio === disp.folio && newIsin === disp.isin){ showModal('No change entered — new name/folio/ISIN match the current values.', [{label:'OK', onClick:()=>{}}]); return; }
+  let group = data.fundGroups.find(g=>g.id===key);
+  if(!group){
+    const earliest = data.transactions.filter(t=>getFundKey(t)===key).sort((a,b)=>a.date.localeCompare(b.date))[0];
+    group = {id: genId(), history: [{name: disp.name, folio: disp.folio, isin: disp.isin, date: earliest ? earliest.date : date}]};
+    // remember every folio/ISIN this fund was recorded under, so none of them split off
+    group.aliases = data.transactions.filter(t=>getFundKey(t)===key).map(t=>({name:t.fund, folio:t.folio||'', isin:t.isin||''}));
+    data.fundGroups.push(group);
+  }
+  group.history.push({name: newName, folio: newFolio, isin: newIsin, date});
+  save();
+  render();
+  document.getElementById('newFundName').value = '';
+  document.getElementById('newFundFolio').value = '';
+  document.getElementById('newFundIsin').value = '';
+}
+
+function renderFundChangeLog(){
+  const body = document.getElementById('changeLogBody');
+  body.innerHTML = '';
+  data.fundGroups.forEach(g=>{
+    const current = g.history[g.history.length-1].name;
+    for(let i=1;i<g.history.length;i++){
+      const prev = g.history[i-1], cur = g.history[i];
+      body.innerHTML += `<tr><td>${current}</td><td>${prev.name}</td><td>${prev.folio||'-'}</td><td>${prev.isin||'-'}</td><td>${cur.name}</td><td>${cur.folio||'-'}</td><td>${cur.isin||'-'}</td><td>${cur.date}</td></tr>`;
+    }
+  });
+}
+
+function editTxn(id){
+  const t = data.transactions.find(x=>x.id===id);
+  if(!t) return;
+  editingTxnId = id;
+  document.getElementById('fundName').value = t.fund;
+  document.getElementById('folioNumber').value = t.folio || '';
+  document.getElementById('isinNumber').value = t.isin || '';
+  document.getElementById('fundName').disabled = true;
+  document.getElementById('folioNumber').disabled = true;
+  document.getElementById('isinNumber').disabled = true;
+  document.getElementById('txnType').value = t.type;
+  document.getElementById('units').value = t.units;
+  document.getElementById('pricePerUnit').value = t.pricePerUnit;
+  document.getElementById('txnDate').value = t.date;
+  document.getElementById('txnNote').value = t.note || '';
+  document.getElementById('editReason').value = '';
+  document.getElementById('editReasonWrap').style.display = 'block';
+  document.getElementById('cancelEditBtn').style.display = 'inline-block';
+  document.getElementById('txnSubmitBtn').textContent = 'Update Transaction';
+  updateCalc();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+function cancelEdit(){
+  editingTxnId = null;
+  document.getElementById('fundName').disabled = false;
+  document.getElementById('folioNumber').disabled = false;
+  document.getElementById('isinNumber').disabled = false;
+  document.getElementById('editReasonWrap').style.display = 'none';
+  document.getElementById('cancelEditBtn').style.display = 'none';
+  document.getElementById('txnSubmitBtn').textContent = 'Add';
+  document.getElementById('fundName').value='';
+  document.getElementById('folioNumber').value='';
+  document.getElementById('isinNumber').value='';
+  document.getElementById('units').value='';
+  document.getElementById('pricePerUnit').value='';
+  document.getElementById('txnNote').value='';
+  updateCalc();
+}
+
+function renderTxnEditLog(){
+  const body = document.getElementById('txnEditLogBody');
+  body.innerHTML = '';
+  data.transactionEditLog.forEach(l=>{
+    body.innerHTML += `<tr><td>${l.editedOn}</td><td>${l.fund}</td><td>${l.prevDate}</td><td>${l.newDate}</td><td>${l.prevType}</td><td>${l.newType}</td><td>${l.prevUnits}</td><td>${l.newUnits}</td><td>${l.prevPrice}</td><td>${l.newPrice}</td><td style="text-align:left">${l.reason}</td></tr>`;
+  });
+}
+
+function genId(){
+  return Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+}
+
+function deleteTxn(id){
+  showModal('Delete this transaction? This cannot be undone.', [
+    {label:'Cancel', secondary:true, onClick:()=>{}},
+    {label:'Delete', onClick:()=>{ data.transactions = data.transactions.filter(t=>t.id!==id); save(); render(); }}
+  ]);
+}
+
+function computeSummary(txns){
+  const summary = {};
+  txns.forEach(t=>{
+    const key = getFundKey(t);
+    if(!summary[key]) summary[key] = {purchasedUnits:0, soldUnits:0, costPrice:0, soldPrice:0};
+    if(t.type === 'buy' || t.type === 'dividend'){
+      summary[key].purchasedUnits += t.units;
+      summary[key].costPrice += t.total;
+    } else if(t.type === 'sell'){
+      summary[key].soldUnits += t.units;
+      summary[key].soldPrice += t.total;
+    }
+  });
+  return summary;
+}
+
+function populateYears(){
+  const yearSelect = document.getElementById('filterYear');
+  const current = yearSelect.value;
+  const years = new Set(data.transactions.map(t => t.date.slice(0,4)));
+  yearSelect.innerHTML = '<option value="">All Years</option>';
+  Array.from(years).sort().reverse().forEach(y=>{
+    yearSelect.innerHTML += `<option value="${y}">${y}</option>`;
+  });
+  if(years.has(current)) yearSelect.value = current;
+}
+
+function renderOverview(){
+  const month = document.getElementById('filterMonth').value;
+  const year = document.getElementById('filterYear').value;
+  let txns = data.transactions;
+  if(year) txns = txns.filter(t => t.date.slice(0,4) === year);
+  if(month) txns = txns.filter(t => parseInt(t.date.slice(5,7),10) === parseInt(month,10));
+  let cutoffDate = new Date().toISOString().slice(0,10);
+  if(year && month){ const ld = new Date(parseInt(year,10), parseInt(month,10), 0).getDate(); cutoffDate = `${year}-${String(month).padStart(2,'0')}-${String(ld).padStart(2,'0')}`; }
+  else if(year){ cutoffDate = `${year}-12-31`; }
+  let cost = 0, sold = 0;
+  txns.forEach(t=>{
+    if(t.type === 'buy' || t.type === 'dividend') cost += t.total;
+    else if(t.type === 'sell') sold += t.total;
+  });
+  document.getElementById('overviewCost').textContent = '₹' + cost.toFixed(2);
+  document.getElementById('overviewSold').textContent = '₹' + sold.toFixed(2);
+
+  const summary = computeSummary(txns);
+  const body = document.getElementById('overviewFundBody');
+  body.innerHTML = '';
+  Object.keys(summary).forEach(key=>{
+    const s = summary[key];
+    const disp = getFundDisplay(key);
+    const tr = document.createElement('tr');
+    tr.className = 'fundrow';
+    const curInv = currentInvestedAsOf(key, cutoffDate).invested;
+    tr.innerHTML = `<td>${disp.name}</td><td>${disp.folio||'-'}</td><td>${disp.isin||'-'}</td><td>${s.purchasedUnits.toFixed(3)}</td><td>${s.soldUnits.toFixed(3)}</td><td>${s.costPrice.toFixed(2)}</td><td>${curInv.toFixed(2)}</td><td>${s.soldPrice.toFixed(2)}</td>`;
+    tr.onclick = () => { overviewExpandedFund = (overviewExpandedFund === key) ? null : key; renderOverview(); };
+    body.appendChild(tr);
+    if(overviewExpandedFund === key){
+      const trh = document.createElement('tr');
+      trh.className = 'history';
+      const ftxns = txns.filter(t=>getFundKey(t)===key).sort((a,b)=>a.date.localeCompare(b.date));
+      let h = `<table style="width:100%"><thead><tr><th>Date</th><th>Type</th><th>Units</th><th>Price/Unit</th><th>Cost Price</th><th>Sold Price</th><th>Note</th></tr></thead><tbody>`;
+      ftxns.forEach(t=>{
+        const c = (t.type==='buy'||t.type==='dividend') ? t.total.toFixed(2) : '-';
+        const sd = (t.type==='sell') ? t.total.toFixed(2) : '-';
+        h += `<tr><td style="text-align:left">${t.date}</td><td style="text-align:left">${t.type}</td><td>${t.units.toFixed(3)}</td><td>${t.pricePerUnit.toFixed(2)}</td><td>${c}</td><td>${sd}</td><td style="text-align:left">${t.note||'-'}</td></tr>`;
+      });
+      h += '</tbody></table>';
+      const td = document.createElement('td');
+      td.colSpan = 8;
+      td.innerHTML = h;
+      trh.appendChild(td);
+      body.appendChild(trh);
+    }
+  });
+}
+
+function populateNavFundDropdown(){
+  const sel = document.getElementById('navFund');
+  const current = sel.value;
+  const keys = Array.from(new Set(data.transactions.map(t=>getFundKey(t))));
+  sel.innerHTML = keys.map(k=>{
+    const d = getFundDisplay(k);
+    let label = d.name;
+    if(d.folio) label += ' (Folio: '+d.folio+')';
+    if(d.isin) label += ' [ISIN: '+d.isin+']';
+    return `<option value="${k}">${label}</option>`;
+  }).join('');
+  if(keys.includes(current)) sel.value = current;
+}
+
+function showModal(msg, buttons){
+  document.getElementById('modalMsg').textContent = msg;
+  const btnBox = document.getElementById('modalBtns');
+  btnBox.innerHTML = '';
+  buttons.forEach(b=>{
+    const btn = document.createElement('button');
+    btn.textContent = b.label;
+    btn.style.marginTop = '0';
+    if(b.secondary){ btn.style.background = '#e8ddcd'; btn.style.color = '#4a4237'; }
+    btn.onclick = () => { document.getElementById('modalOverlay').style.display = 'none'; b.onClick(); };
+    btnBox.appendChild(btn);
+  });
+  document.getElementById('modalOverlay').style.display = 'flex';
+}
+
+function addNav(){
+  const fund = document.getElementById('navFund').value;
+  const rate = parseFloat(document.getElementById('navRate').value);
+  const date = document.getElementById('navDate').value || new Date().toISOString().slice(0,10);
+  if(!fund || !rate){ showModal('Please select a fund and enter a rate.', [{label:'OK', onClick:()=>{}}]); return; }
+  const displayName = getFundDisplay(fund).name;
+  const ym = date.slice(0,7);
+  const monthMatches = data.navHistory
+    .map((n, i) => ({...n, i}))
+    .filter(n => getFundKey(n)===fund && n.date.slice(0,7)===ym);
+  let existingIdx = -1;
+  const onOrBefore = monthMatches.filter(n => n.date <= date);
+  if(onOrBefore.length){
+    existingIdx = onOrBefore.reduce((a,b)=> b.date > a.date ? b : a).i;
+  } else if(monthMatches.length){
+    existingIdx = monthMatches.reduce((a,b)=> b.date < a.date ? b : a).i;
+  }
+  const finish = () => { save(); renderNav(); document.getElementById('navRate').value=''; };
+  if(existingIdx !== -1){
+    const existingDate = data.navHistory[existingIdx].date;
+    const existingRate = data.navHistory[existingIdx].rate;
+    showModal(`A rate is already added for ${displayName} for this month (₹${existingRate} on ${existingDate}). Update that entry, or add a new record?`, [
+      {label:'Add New Record', secondary:true, onClick: ()=>{ data.navHistory.push({id: genId(), fund, rate, date}); finish(); }},
+      {label:'Update Existing', onClick: ()=>{ data.navHistory[existingIdx] = {...data.navHistory[existingIdx], rate, date}; finish(); }}
+    ]);
+  } else {
+    data.navHistory.push({id: genId(), fund, rate, date});
+    finish();
+  }
+}
+
+function deleteNav(id){
+  showModal('Delete this rate entry? This cannot be undone.', [
+    {label:'Cancel', secondary:true, onClick:()=>{}},
+    {label:'Delete', onClick:()=>{ data.navHistory = data.navHistory.filter(n=>n.id!==id); save(); renderNav(); }}
+  ]);
+}
+
+function unitsAndCostAsOf(fundKey, date){
+  let units = 0, cost = 0;
+  data.transactions.filter(t=>getFundKey(t)===fundKey && t.date<=date).forEach(t=>{
+    if(t.type==='buy'||t.type==='dividend'){ units += t.units; cost += t.total; }
+    else if(t.type==='sell'){ units -= t.units; }
+  });
+  return {units, cost};
+}
+
+function populateTrendDropdowns(){
+  const fundSel = document.getElementById('trendFund');
+  const curF = fundSel.value;
+  const funds = Array.from(new Set(data.transactions.map(t=>getFundKey(t))));
+  fundSel.innerHTML = '<option value="">All Funds (Portfolio)</option>' + funds.map(k=>{
+    const d = getFundDisplay(k);
+    let label = d.name;
+    if(d.folio) label += ' (Folio: '+d.folio+')';
+    if(d.isin) label += ' [ISIN: '+d.isin+']';
+    return `<option value="${k}">${label}</option>`;
+  }).join('');
+  if(funds.includes(curF)) fundSel.value = curF;
+
+  const yearSel = document.getElementById('trendYear');
+  const curY = yearSel.value;
+  const years = new Set();
+  data.transactions.forEach(t=>years.add(t.date.slice(0,4)));
+  data.navHistory.forEach(n=>years.add(n.date.slice(0,4)));
+  const yearList = Array.from(years).sort().reverse();
+  yearSel.innerHTML = '<option value="">All Years</option>' + yearList.map(y=>`<option value="${y}">${y}</option>`).join('');
+  if(yearList.includes(curY)) yearSel.value = curY;
+}
+
+function portfolioValueAt(funds, dateStr, metric){
+  let sum = 0;
+  funds.forEach(f=>{
+    if(metric === 'cost'){
+      sum += unitsAndCostAsOf(f, dateStr).cost;
+    } else {
+      const rate = navRateAt(f, dateStr);
+      if(rate) sum += unitsAndCostAsOf(f, dateStr).units * rate;
+    }
+  });
+  return sum;
+}
+
+function drawLineChart(containerId, labels, values){
+  const container = document.getElementById(containerId);
+  if(!labels.length){ container.innerHTML = '<div style="color:var(--muted);font-size:13px">No data to display yet.</div>'; return; }
+  const w = 640, h = 220, padL = 55, padR = 20, padT = 16, padB = 30;
+  const maxV = Math.max(...values, 0), minV = Math.min(...values, 0);
+  const range = (maxV - minV) || 1;
+  const stepX = (w - padL - padR) / Math.max(labels.length - 1, 1);
+  const pts = values.map((v,i)=>[padL + i*stepX, padT + (h-padT-padB) * (1 - (v-minV)/range)]);
+  let svg = `<svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto">`;
+  svg += `<line x1="${padL}" y1="${padT}" x2="${padL}" y2="${h-padB}" stroke="#e8ddcd"/>`;
+  svg += `<line x1="${padL}" y1="${h-padB}" x2="${w-padR}" y2="${h-padB}" stroke="#e8ddcd"/>`;
+  svg += `<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="#8a6c45" stroke-width="2.5"/>`;
+  pts.forEach((p,i)=>{
+    svg += `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#fffdfa" stroke="#8a6c45" stroke-width="2"><title>${labels[i]}: ₹${values[i].toFixed(2)}</title></circle>`;
+    svg += `<text x="${p[0]}" y="${h-padB+16}" font-size="10" fill="#948a78" text-anchor="middle">${labels[i]}</text>`;
+  });
+  svg += `<text x="${padL-6}" y="${padT+4}" font-size="10" fill="#948a78" text-anchor="end">₹${maxV.toFixed(0)}</text>`;
+  svg += `<text x="${padL-6}" y="${h-padB}" font-size="10" fill="#948a78" text-anchor="end">₹${minV.toFixed(0)}</text>`;
+  svg += `</svg>`;
+  container.innerHTML = svg;
+}
+
+function renderTrend(){
+  const metric = document.getElementById('trendMetric').value;
+  const fund = document.getElementById('trendFund').value;
+  const year = document.getElementById('trendYear').value;
+  if(metric === 'rate' && !fund){
+    document.getElementById('trendChartContainer').innerHTML = '<div style="color:var(--muted);font-size:13px">Select a fund to view its NAV rate trend.</div>';
+    return;
+  }
+  const funds = fund ? [fund] : Array.from(new Set(data.transactions.map(t=>getFundKey(t))));
+  let labels = [], values = [];
+  if(year){
+    const monthNames = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    for(let m=1;m<=12;m++){
+      if(`${year}-${String(m).padStart(2,'0')}-01` > new Date().toISOString().slice(0,10)) break; // no future months
+      const lastDay = new Date(parseInt(year,10), m, 0).getDate();
+      const dateStr = `${year}-${String(m).padStart(2,'0')}-${String(lastDay).padStart(2,'0')}`;
+      labels.push(monthNames[m-1]);
+      values.push(metric === 'rate' ? navRateAt(funds[0], dateStr) : portfolioValueAt(funds, dateStr, metric));
+    }
+  } else {
+    const years = new Set();
+    data.transactions.forEach(t=>years.add(t.date.slice(0,4)));
+    data.navHistory.forEach(n=>years.add(n.date.slice(0,4)));
+    Array.from(years).sort().forEach(y=>{
+      labels.push(y);
+      values.push(metric === 'rate' ? navRateAt(funds[0], `${y}-12-31`) : portfolioValueAt(funds, `${y}-12-31`, metric));
+    });
+  }
+  drawLineChart('trendChartContainer', labels, values);
+}
+
+function navRateAt(fund, dateStr){
+  // latest rate on or before the date
+  const entries = data.navHistory.filter(n=>getFundKey(n)===fund && n.date<=dateStr).sort((a,b)=>a.date.localeCompare(b.date));
+  return entries.length ? entries[entries.length-1].rate : 0;
+}
+
+function renderNav(){
+  const body = document.getElementById('navBody');
+  body.innerHTML = '';
+  const funds = Array.from(new Set(data.navHistory.map(n=>getFundKey(n))));
+  funds.forEach(fund=>{
+    const disp = getFundDisplay(fund);
+    const entries = data.navHistory.filter(n=>getFundKey(n)===fund).sort((a,b)=>a.date.localeCompare(b.date));
+    const latest = entries[entries.length-1];
+    const {units, cost} = unitsAndCostAsOf(fund, latest.date);
+    const value = units * latest.rate;
+    const curInv = currentInvestedAsOf(fund, latest.date).invested;
+    const color = value >= curInv - 0.005 ? '#2e7d32' : '#c62828';
+    const avgCost = units > 0.0005 ? curInv/units : 0;
+    const plUnit = units > 0.0005 ? latest.rate - avgCost : 0;
+    const plTotal = value - curInv;
+    const tr = document.createElement('tr');
+    tr.className = 'fundrow';
+    tr.innerHTML = `<td>${disp.name}</td><td>${disp.folio||'-'}</td><td>${disp.isin||'-'}</td><td>${latest.date}</td><td>${latest.rate.toFixed(2)}</td><td>${units.toFixed(3)}</td><td>${avgCost.toFixed(2)}</td><td style="color:${color};font-weight:600">${value.toFixed(2)}</td><td>${cost.toFixed(2)}</td><td>${curInv.toFixed(2)}</td>${plCell(plUnit)}${plCell(plTotal)}${plCell(realisedAsOf(fund, new Date().toISOString().slice(0,10)))}`;
+    tr.onclick = () => { navExpandedFund = (navExpandedFund === fund) ? null : fund; renderNav(); };
+    body.appendChild(tr);
+    if(navExpandedFund === fund){
+      const trh = document.createElement('tr');
+      trh.className = 'history';
+      let h = `<table style="width:100%"><thead><tr><th>Date</th><th>Rate (₹)</th><th>Units</th><th>Avg Cost/Unit (₹)</th><th>Current Value (₹)</th><th>Cost Price (₹)</th><th>Current Amount Invested (₹)</th><th>Unrealised P&amp;L per Unit (₹)</th><th>Unrealised P&amp;L Total (₹)</th><th>Realised P&amp;L (₹)</th><th class="edit-only">Action</th></tr></thead><tbody>`;
+      entries.forEach(n=>{
+        const uc = unitsAndCostAsOf(fund, n.date);
+        const v = uc.units * n.rate;
+        const curInvN = currentInvestedAsOf(fund, n.date).invested;
+        const c = v >= curInvN - 0.005 ? '#2e7d32' : '#c62828';
+        const avgC = uc.units > 0.0005 ? curInvN/uc.units : 0;
+        const plU = uc.units > 0.0005 ? n.rate - avgC : 0;
+        const plT = v - curInvN;
+        h += `<tr><td style="text-align:left">${n.date}</td><td>${n.rate.toFixed(2)}</td><td>${uc.units.toFixed(3)}</td><td>${avgC.toFixed(2)}</td><td style="color:${c};font-weight:600">${v.toFixed(2)}</td><td>${uc.cost.toFixed(2)}</td><td>${curInvN.toFixed(2)}</td>${plCell(plU)}${plCell(plT)}${plCell(realisedAsOf(fund, n.date))}<td class="edit-only"><button class="small edit-only" style="margin:0;color:#a13a3a" onclick="event.stopPropagation();deleteNav('${n.id}')">Delete</button></td></tr>`;
+      });
+      h += '</tbody></table>';
+      const td = document.createElement('td');
+      td.colSpan = 13;
+      td.innerHTML = h;
+      trh.appendChild(td);
+      body.appendChild(trh);
+    }
+  });
+  applyRoleVisibility();
+  populateTrendDropdowns();
+  renderTrend();
+}
+
+function populateProjFundDropdown(){
+  const sel = document.getElementById('projFund');
+  const current = sel.value;
+  const keys = Array.from(new Set(data.transactions.map(t=>getFundKey(t))));
+  sel.innerHTML = keys.map(k=>{
+    const d = getFundDisplay(k);
+    let label = d.name;
+    if(d.folio) label += ' (Folio: '+d.folio+')';
+    return `<option value="${k}">${label}</option>`;
+  }).join('');
+  if(keys.includes(current)) sel.value = current;
+}
+
+function getFundReturnRate(key){
+  return (data.fundReturnRates && data.fundReturnRates[key] !== undefined) ? data.fundReturnRates[key] : 12;
+}
+
+function saveProjRate(){
+  const key = document.getElementById('projFund').value;
+  if(!key) return;
+  const rate = parseFloat(document.getElementById('projRate').value);
+  if(!data.fundReturnRates) data.fundReturnRates = {};
+  data.fundReturnRates[key] = isNaN(rate) ? 12 : rate;
+  save();
+  renderProjected();
+}
+
+function onProjFundChange(){
+  const key = document.getElementById('projFund').value;
+  if(!key){ document.getElementById('projBody').innerHTML=''; return; }
+  document.getElementById('projRate').value = getFundReturnRate(key);
+
+  const txns = data.transactions.filter(t=>getFundKey(t)===key).sort((a,b)=>a.date.localeCompare(b.date));
+  const firstYear = txns.length ? parseInt(txns[0].date.slice(0,4),10) : new Date().getFullYear();
+  const currentYear = new Date().getFullYear();
+
+  const investedYearSel = document.getElementById('projInvestedYear');
+  const curIY = investedYearSel.value;
+  let iyHtml = '<option value="">Till Date (all transactions)</option>';
+  for(let y=firstYear; y<=currentYear; y++) iyHtml += `<option value="${y}">${y}</option>`;
+  investedYearSel.innerHTML = iyHtml;
+  investedYearSel.value = curIY || '';
+  onProjInvestedYearChange(true);
+
+  const projYearSel = document.getElementById('projYear');
+  const curPY = projYearSel.value;
+  let pyHtml = '<option value="today">Today</option>';
+  for(let y=firstYear; y<=currentYear+10; y++) pyHtml += `<option value="${y}">${y}</option>`;
+  projYearSel.innerHTML = pyHtml;
+  projYearSel.value = curPY || 'today';
+
+  renderProjected();
+}
+
+function onProjInvestedYearChange(skipRender){
+  const monthSel = document.getElementById('projInvestedMonth');
+  const curM = monthSel.value;
+  const monthNames = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  let mHtml = '<option value="">Whole Year</option>';
+  monthNames.forEach((name,i)=> mHtml += `<option value="${i+1}">${name}</option>`);
+  monthSel.innerHTML = mHtml;
+  monthSel.value = curM || '';
+  if(!skipRender) renderProjected();
+}
+
+function computeFifoLots(fundKey, investedTillDate){
+  const txns = data.transactions
+    .filter(t=>getFundKey(t)===fundKey && (!investedTillDate || t.date<=investedTillDate))
+    .sort((a,b)=>a.date.localeCompare(b.date) || (a.type==='sell') - (b.type==='sell'));
+  const lots = [];
+  txns.forEach(t=>{
+    if(t.type==='buy' || t.type==='dividend'){
+      lots.push({date:t.date, units:t.units, invested:t.total, remainingUnits:t.units, closures:[]});
+    } else if(t.type==='sell'){
+      let toSell = t.units;
+      for(const lot of lots){
+        if(toSell<=0) break;
+        if(lot.remainingUnits<=0) continue;
+        const take = Math.min(lot.remainingUnits, toSell);
+        lot.closures.push({units:take, sellDate:t.date, sellPrice:t.pricePerUnit});
+        lot.remainingUnits -= take;
+        toSell -= take;
+      }
+    }
+  });
+  return lots;
+}
+
+function projectedYearTargetDate(projYearValue){
+  if(projYearValue === 'today') return new Date().toISOString().slice(0,10);
+  const m = parseInt(document.getElementById('projMonth').value, 10);
+  const lastDay = new Date(parseInt(projYearValue,10), m, 0).getDate();
+  return `${projYearValue}-${String(m).padStart(2,'0')}-${String(lastDay).padStart(2,'0')}`;
+}
+
+function yearsBetween(startDate, endDate){
+  const ms = new Date(endDate) - new Date(startDate);
+  return ms / (1000*60*60*24*365.25);
+}
+
+function renderProjected(){
+  const monthSel = document.getElementById('projMonth');
+  monthSel.disabled = document.getElementById('projYear').value === 'today';
+  const key = document.getElementById('projFund').value;
+  const body = document.getElementById('projBody');
+  body.innerHTML = '';
+  document.getElementById('projTotalProjected').textContent = '₹0.00';
+  document.getElementById('projTotalActual').textContent = '₹0.00';
+  if(!key) return;
+
+  const investedYear = document.getElementById('projInvestedYear').value;
+  const investedMonth = document.getElementById('projInvestedMonth').value;
+  let investedTillDate = null;
+  if(investedYear){
+    if(investedMonth){
+      const lastDay = new Date(parseInt(investedYear,10), parseInt(investedMonth,10), 0).getDate();
+      investedTillDate = `${investedYear}-${String(investedMonth).padStart(2,'0')}-${String(lastDay).padStart(2,'0')}`;
+    } else {
+      investedTillDate = `${investedYear}-12-31`;
+    }
+  }
+
+  const projYearValue = document.getElementById('projYear').value;
+  const targetDate = projectedYearTargetDate(projYearValue);
+  const rate = getFundReturnRate(key);
+
+  const lots = computeFifoLots(key, investedTillDate);
+  let totalProjected = 0;
+
+  lots.forEach(lot=>{
+    const costPerUnit = lot.invested / lot.units;
+    if(targetDate < lot.date) return; // lot didn't exist yet as of this projected date
+    lot.closures.forEach(c=>{
+      const rowUnits = c.units;
+      const rowInvested = costPerUnit * rowUnits;
+      if(targetDate >= c.sellDate){
+        // sale had already happened as of the viewed date — frozen, no further growth
+        const elapsed = yearsBetween(lot.date, c.sellDate);
+        body.innerHTML += `<tr><td>${lot.date}</td><td>${rowUnits.toFixed(3)}</td><td>${rowInvested.toFixed(2)}</td><td>Closed (sold ${c.sellDate})</td><td>${elapsed.toFixed(2)}</td><td>-</td></tr>`;
+      } else {
+        // as of the viewed date, this tranche hadn't been sold yet — still growing
+        const elapsed = yearsBetween(lot.date, targetDate);
+        const projectedValue = rowInvested * Math.pow(1 + rate/100, elapsed);
+        totalProjected += projectedValue;
+        body.innerHTML += `<tr><td>${lot.date}</td><td>${rowUnits.toFixed(3)}</td><td>${rowInvested.toFixed(2)}</td><td>Open (sold later on ${c.sellDate})</td><td>${elapsed.toFixed(2)}</td><td>${projectedValue.toFixed(2)}</td></tr>`;
+      }
+    });
+    if(lot.remainingUnits > 0){
+      const rowInvested = costPerUnit * lot.remainingUnits;
+      const elapsed = yearsBetween(lot.date, targetDate);
+      const projectedValue = rowInvested * Math.pow(1 + rate/100, elapsed);
+      totalProjected += projectedValue;
+      body.innerHTML += `<tr><td>${lot.date}</td><td>${lot.remainingUnits.toFixed(3)}</td><td>${rowInvested.toFixed(2)}</td><td>Open</td><td>${elapsed.toFixed(2)}</td><td>${projectedValue.toFixed(2)}</td></tr>`;
+    }
+  });
+
+  document.getElementById('projTotalProjected').textContent = '₹' + totalProjected.toFixed(2);
+
+  const targetYm = targetDate.slice(0,7);
+  const navEntries = data.navHistory.filter(n=>getFundKey(n)===key && n.date.slice(0,7)===targetYm).sort((a,b)=>a.date.localeCompare(b.date));
+  if(navEntries.length){
+    const entry = navEntries[navEntries.length-1];
+    const actualUnits = unitsAndCostAsOf(key, entry.date).units;
+    const actualValue = actualUnits * entry.rate;
+    document.getElementById('projTotalActual').textContent = '₹' + actualValue.toFixed(2);
+  } else {
+    document.getElementById('projTotalActual').textContent = 'No NAV entry for this fund/period';
+  }
+}
+
+let editingDecId = null;
+
+function populateDecFundDropdown(){
+  const sel = document.getElementById('decInstrumentSelect');
+  const cur = sel.value;
+  const keys = Array.from(new Set(data.transactions.map(t=>getFundKey(t))));
+  sel.innerHTML = '<option value="__new__">+ New Fund (not in portfolio yet)</option>' + keys.map(k=>`<option value="${k}">${getFundDisplay(k).name}</option>`).join('');
+  if(keys.includes(cur)) sel.value = cur;
+  onDecInstrumentSelectChange();
+}
+
+function onDecInstrumentSelectChange(){
+  const isNew = document.getElementById('decInstrumentSelect').value === '__new__';
+  document.getElementById('decInstrumentText').style.display = isNew ? '' : 'none';
+  if(isNew) document.getElementById('decInstrumentText').placeholder = 'Type new fund name';
+}
+
+function onDecTypeChange(){
+  const isMf = document.getElementById('decType').value === 'mf';
+  document.getElementById('decInstrumentSelect').style.display = isMf ? '' : 'none';
+  if(isMf) onDecInstrumentSelectChange();
+  else document.getElementById('decInstrumentText').style.display = '';
+}
+
+function onDecStatusChange(){
+  document.getElementById('decDateWrap').style.display = document.getElementById('decStatus').value === 'Done' ? 'block' : 'none';
+}
+
+function saveDecision(){
+  const type = document.getElementById('decType').value;
+  const isMf = type === 'mf';
+  const isNewFund = isMf && document.getElementById('decInstrumentSelect').value === '__new__';
+  const instrument = (isMf && !isNewFund) ? document.getElementById('decInstrumentSelect').value : document.getElementById('decInstrumentText').value.trim();
+  const activity = document.getElementById('decActivity').value;
+  const status = document.getElementById('decStatus').value;
+  const date = status === 'Done' ? (document.getElementById('decDate').value || new Date().toISOString().slice(0,10)) : '';
+  const reasoning = document.getElementById('decReasoning').value.trim();
+  if(!instrument){ showModal('Please select/enter an instrument.', [{label:'OK', onClick:()=>{}}]); return; }
+
+  let rec;
+  if(editingDecId){
+    rec = data.decisions.find(d=>d.id===editingDecId);
+    Object.assign(rec, {type, instrument, activity, status, date, reasoning});
+  } else {
+    rec = {id: genId(), type, instrument, activity, status, date, reasoning};
+    data.decisions.push(rec);
+  }
+  save();
+  cancelDecisionEdit();
+  renderDecisions();
+
+  if(isMf && status === 'Done'){
+    const disp = getFundDisplay(instrument);
+    switchTab('funds');
+    document.getElementById('fundName').value = disp.name;
+    document.getElementById('folioNumber').value = disp.folio || '';
+    document.getElementById('isinNumber').value = disp.isin || '';
+    document.getElementById('txnType').value = (activity==='Sell') ? 'sell' : 'buy';
+    document.getElementById('txnDate').value = date;
+    document.getElementById('txnNote').value = 'From decision: ' + reasoning;
+    updateLabels();
+    showModal('Decision saved. Review/complete the prefilled transaction below and click Add.', [{label:'OK', onClick:()=>{}}]);
+  }
+}
+
+function editDecision(id){
+  const d = data.decisions.find(x=>x.id===id);
+  if(!d) return;
+  editingDecId = id;
+  document.getElementById('decType').value = d.type;
+  onDecTypeChange();
+  populateDecFundDropdown();
+  if(d.type==='mf'){
+    const keys = Array.from(new Set(data.transactions.map(t=>getFundKey(t))));
+    if(keys.includes(d.instrument)){ document.getElementById('decInstrumentSelect').value = d.instrument; onDecInstrumentSelectChange(); }
+    else { document.getElementById('decInstrumentSelect').value = '__new__'; onDecInstrumentSelectChange(); document.getElementById('decInstrumentText').value = d.instrument; }
+  }
+  else document.getElementById('decInstrumentText').value = d.instrument;
+  document.getElementById('decActivity').value = d.activity;
+  document.getElementById('decStatus').value = d.status;
+  onDecStatusChange();
+  document.getElementById('decDate').value = d.date || '';
+  document.getElementById('decReasoning').value = d.reasoning || '';
+  document.getElementById('decSubmitBtn').textContent = 'Update Decision';
+  document.getElementById('decCancelBtn').style.display = 'inline-block';
+}
+
+function cancelDecisionEdit(){
+  editingDecId = null;
+  document.getElementById('decInstrumentText').value = '';
+  document.getElementById('decReasoning').value = '';
+  document.getElementById('decSubmitBtn').textContent = 'Save Decision';
+  document.getElementById('decCancelBtn').style.display = 'none';
+}
+
+function deleteDecision(id){
+  showModal('Delete this decision entry?', [
+    {label:'Cancel', secondary:true, onClick:()=>{}},
+    {label:'Delete', onClick:()=>{ data.decisions = data.decisions.filter(d=>d.id!==id); save(); renderDecisions(); }}
+  ]);
+}
+
+function renderDecisions(){
+  const body = document.getElementById('decisionBody');
+  if(!body) return;
+  body.innerHTML = '';
+  data.decisions.forEach(d=>{
+    const name = d.type==='mf' ? getFundDisplay(d.instrument).name : d.instrument;
+    body.innerHTML += `<tr><td>${d.type.toUpperCase()}</td><td>${name}</td><td>${d.activity}</td><td>${d.status}</td><td>${d.date||'-'}</td><td style="text-align:left">${d.reasoning||'-'}</td><td class="edit-only"><button class="small edit-only" style="margin:0 4px 0 0" onclick="editDecision('${d.id}')">Edit</button><button class="small edit-only" style="margin:0;color:#a13a3a" onclick="deleteDecision('${d.id}')">Delete</button></td></tr>`;
+  });
+  applyRoleVisibility();
+}
+
+function currentInvestedAsOf(fundKey, date){
+  const lots = computeFifoLots(fundKey, date);
+  let units = 0, invested = 0;
+  lots.forEach(lot=>{
+    if(lot.remainingUnits > 0){
+      const costPerUnit = lot.invested / lot.units;
+      units += lot.remainingUnits;
+      invested += costPerUnit * lot.remainingUnits;
+    }
+  });
+  return {units, invested};
+}
+
+function realisedAsOf(fundKey, date){
+  let total = 0;
+  computeFifoLots(fundKey, date).forEach(lot=>{
+    const costPerUnit = lot.invested / lot.units;
+    lot.closures.forEach(c=>{ total += c.units * (c.sellPrice - costPerUnit); });
+  });
+  return total;
+}
+
+function money(v){
+  return (Math.abs(v) < 0.005 ? 0 : v).toFixed(2);
+}
+
+function plCell(v){
+  return `<td style="color:${v > -0.005 ? '#2e7d32' : '#c62828'};font-weight:600">${money(v)}</td>`;
+}
+
+const SAL_EARN = ['base','hra','da','shift','leave','variable','stocks','other'];
+const SAL_DED = ['epf','pt','tax','extra'];
+let editingSalId = null;
+
+function todayLocal(){
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+function inr(v){ return v.toLocaleString('en-IN', {minimumFractionDigits:2, maximumFractionDigits:2}); }
+function esc(v){ return String(v||'').replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function salaryTotals(list){
+  const t = {gross:0, net:0};
+  SAL_EARN.concat(SAL_DED).forEach(k=>t[k]=0);
+  list.forEach(s=>SAL_EARN.concat(SAL_DED).forEach(k=>t[k] += s[k]||0));
+  SAL_EARN.forEach(k=>t.gross += t[k]);
+  t.net = t.gross;
+  SAL_DED.forEach(k=>t.net -= t[k]);
+  return t;
+}
+
+function readSalaryForm(){
+  const rec = {};
+  SAL_EARN.concat(SAL_DED).forEach(k=>rec[k] = parseFloat(document.getElementById('sal_'+k).value) || 0);
+  return rec;
+}
+
+function updateSalaryCalc(){
+  const t = salaryTotals([readSalaryForm()]);
+  document.getElementById('salCalc').textContent = `Gross Pay: ₹${inr(t.gross)}  |  Net Pay: ₹${inr(t.net)}`;
+}
+
+function renderEmployers(){
+  const sel = document.getElementById('salEmployer');
+  const current = sel.value;
+  sel.innerHTML = '<option value="">-- Select --</option>' + data.employers.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('');
+  sel.value = data.employers.includes(current) ? current : '';
+  document.getElementById('employerList').innerHTML = data.employers.map((n,i)=>`<button class="small" style="margin:0 6px 6px 0" onclick="removeEmployer(${i})">${esc(n)} ✕</button>`).join('');
+}
+
+function addEmployer(){
+  const name = document.getElementById('employerName').value.trim();
+  if(!name) return showModal('Please enter the employer name.', [{label:'OK', onClick:()=>{}}]);
+  const existing = data.employers.find(n=>n.toLowerCase()===name.toLowerCase());
+  if(!existing) data.employers.push(name);
+  save();
+  renderEmployers();
+  document.getElementById('salEmployer').value = existing || name;
+  document.getElementById('employerName').value = '';
+}
+
+function removeEmployer(i){
+  showModal(`Remove ${data.employers[i]} from the list?`, [
+    {label:'Cancel', secondary:true, onClick:()=>{}},
+    {label:'Remove', onClick:()=>{ data.employers.splice(i,1); save(); renderEmployers(); }}
+  ]);
+}
+
+function resetSalaryForm(){
+  editingSalId = null;
+  SAL_EARN.concat(SAL_DED).forEach(k=>document.getElementById('sal_'+k).value='');
+  document.getElementById('salExtraNote').value='';
+  document.getElementById('salDate').value = todayLocal();
+  document.getElementById('salSubmitBtn').textContent = 'Add Salary';
+  document.getElementById('salCancelBtn').style.display = 'none';
+  updateSalaryCalc();
+}
+
+function saveSalary(){
+  const fail = m => showModal(m, [{label:'OK', onClick:()=>{}}]);
+  const date = document.getElementById('salDate').value;
+  if(!date) return fail('Please enter the credit date.');
+  if(date > todayLocal()) return fail('The credit date cannot be in the future.');
+  if(document.getElementById('sal_base').value === '') return fail('Please enter the base salary.');
+  const rec = readSalaryForm();
+  if(Object.values(rec).some(v=>v<0)) return fail('Amounts cannot be negative.');
+  Object.assign(rec, {id: editingSalId || genId(), date,
+    employer: document.getElementById('salEmployer').value,
+    extraNote: document.getElementById('salExtraNote').value.trim()});
+  const i = data.salaries.findIndex(x=>x.id===rec.id);
+  if(i === -1) data.salaries.push(rec); else data.salaries[i] = rec;
+  save();
+  resetSalaryForm();
+  renderSalary();
+}
+
+function editSalary(id){
+  const r = data.salaries.find(x=>x.id===id);
+  if(!r) return;
+  editingSalId = id;
+  SAL_EARN.concat(SAL_DED).forEach(k=>document.getElementById('sal_'+k).value = r[k] || (k==='base' ? 0 : ''));
+  document.getElementById('salDate').value = r.date;
+  renderEmployers();
+  const empSel = document.getElementById('salEmployer');
+  if(r.employer && !data.employers.includes(r.employer)) empSel.add(new Option(r.employer, r.employer)); // removed from the list, but keep it on this entry
+  empSel.value = r.employer || '';
+  document.getElementById('salExtraNote').value = r.extraNote || '';
+  document.getElementById('salSubmitBtn').textContent = 'Update Salary';
+  document.getElementById('salCancelBtn').style.display = 'inline-block';
+  updateSalaryCalc();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+
+function deleteSalary(id){
+  showModal('Delete this salary entry? This cannot be undone.', [
+    {label:'Cancel', secondary:true, onClick:()=>{}},
+    {label:'Delete', onClick:()=>{ data.salaries = data.salaries.filter(x=>x.id!==id); if(editingSalId===id) resetSalaryForm(); save(); renderSalary(); }}
+  ]);
+}
+
+function salaryYear(date, type){
+  const y = +date.slice(0,4);
+  if(type === 'cy') return String(y);
+  const start = +date.slice(5,7) >= 4 ? y : y-1;
+  return `FY ${start}-${String((start+1)%100).padStart(2,'0')}`;
+}
+
+function salaryStats(t){
+  return [['Gross Pay',t.gross],['Net Pay',t.net],['Tax Deducted',t.tax],['Professional Tax',t.pt],['EPFO Credited',t.epf],['Extra Deductions',t.extra]]
+    .map(([l,v])=>`<div class="stat"><div class="label">${l}</div><div class="value">₹${inr(v)}</div></div>`).join('');
+}
+
+function renderSalary(){
+  if(!editingSalId) renderEmployers();
+  const all = data.salaries.slice().sort((a,b)=>a.date.localeCompare(b.date));
+  const till = all.filter(s=>s.date <= todayLocal());
+  document.getElementById('salCareerInfo').textContent = till.length ? `From ${till[0].date} to today, ${till.length} salary credit(s).` : 'No salary entries yet.';
+  document.getElementById('salCareerStats').innerHTML = salaryStats(salaryTotals(till));
+
+  const type = document.getElementById('salYearType').value;
+  const sel = document.getElementById('salYear');
+  const years = Array.from(new Set(all.map(s=>salaryYear(s.date,type)))).sort().reverse();
+  const current = sel.value;
+  sel.innerHTML = years.map(y=>`<option value="${y}">${y}</option>`).join('');
+  if(years.includes(current)) sel.value = current;
+  const inYear = all.filter(s=>salaryYear(s.date,type)===sel.value);
+  document.getElementById('salYearStats').innerHTML = salaryStats(salaryTotals(inYear));
+
+  document.getElementById('salYearBody').innerHTML = years.map(y=>{
+    const t = salaryTotals(all.filter(s=>salaryYear(s.date,type)===y));
+    return `<tr><td>${y}</td>${[t.gross,t.net,t.tax,t.pt,t.epf,t.extra].map(v=>`<td>${inr(v)}</td>`).join('')}</tr>`;
+  }).join('');
+
+  document.getElementById('salBody').innerHTML = inYear.map(s=>{
+    const t = salaryTotals([s]);
+    const nums = SAL_EARN.map(k=>t[k]).concat(t.gross, SAL_DED.map(k=>t[k]), t.net);
+    return `<tr><td>${esc(s.date)}</td><td>${esc(s.employer)||'-'}</td>${nums.map((v,i)=>`<td${i===SAL_EARN.length+4 && s.extraNote ? ` title="${esc(s.extraNote)}"` : ''}>${inr(v)}${i===SAL_EARN.length+4 && s.extraNote ? '<br><small>'+esc(s.extraNote)+'</small>' : ''}</td>`).join('')}<td class="edit-only"><button class="small" style="margin:0 4px 0 0" onclick="editSalary('${s.id}')">Edit</button><button class="small" style="margin:0;color:#a13a3a" onclick="deleteSalary('${s.id}')">Delete</button></td></tr>`;
+  }).join('');
+  applyRoleVisibility();
+}
+
+function render(){
+  const summary = computeSummary(data.transactions);
+  const tbody = document.querySelector('#summaryTable tbody');
+  tbody.innerHTML = '';
+  Object.keys(summary).forEach(fund=>{
+    const s = summary[fund];
+    const disp = getFundDisplay(fund);
+    const trFund = document.createElement('tr');
+    trFund.className = 'fundrow';
+    const curInv = currentInvestedAsOf(fund, new Date().toISOString().slice(0,10)).invested;
+    trFund.innerHTML = `<td>${disp.name}</td><td>${disp.folio||'-'}</td><td>${disp.isin||'-'}</td><td>${s.purchasedUnits.toFixed(3)}</td><td>${s.soldUnits.toFixed(3)}</td><td>${s.costPrice.toFixed(2)}</td><td>${curInv.toFixed(2)}</td><td>${s.soldPrice.toFixed(2)}</td>${plCell(realisedAsOf(fund, new Date().toISOString().slice(0,10)))}`;
+    trFund.onclick = () => { expandedFund = (expandedFund === fund) ? null : fund; render(); };
+    tbody.appendChild(trFund);
+
+    if(expandedFund === fund){
+      const trHist = document.createElement('tr');
+      trHist.className = 'history';
+      const txns = data.transactions.filter(t=>getFundKey(t)===fund).sort((a,b)=>a.date.localeCompare(b.date));
+      let histHtml = `<table style="width:100%"><thead><tr>
+        <th>Date</th><th>Type</th><th>Units</th><th>Price/Unit</th><th>Cost Price</th><th>Sold Price</th><th>Note</th><th class="edit-only">Action</th>
+      </tr></thead><tbody>`;
+      txns.forEach(t=>{
+        const cost = (t.type==='buy'||t.type==='dividend') ? t.total.toFixed(2) : '-';
+        const sold = (t.type==='sell') ? t.total.toFixed(2) : '-';
+        histHtml += `<tr><td style="text-align:left">${t.date}</td><td style="text-align:left">${t.type}</td><td>${t.units.toFixed(3)}</td><td>${t.pricePerUnit.toFixed(2)}</td><td>${cost}</td><td>${sold}</td><td style="text-align:left">${t.note||'-'}</td><td class="edit-only"><button class="small edit-only" style="margin:0 4px 0 0" onclick="event.stopPropagation();editTxn('${t.id}')">Edit</button><button class="small edit-only" style="margin:0;color:#a13a3a" onclick="event.stopPropagation();deleteTxn('${t.id}')">Delete</button></td></tr>`;
+      });
+      histHtml += '</tbody></table>';
+      const td = document.createElement('td');
+      td.colSpan = 9;
+      td.innerHTML = histHtml;
+      trHist.appendChild(td);
+      tbody.appendChild(trHist);
+    }
+  });
+  populateYears();
+  renderOverview();
+  populateNavFundDropdown();
+  renderNav();
+  populateFundChangeDropdown();
+  renderFundChangeLog();
+  renderTxnEditLog();
+  populateProjFundDropdown();
+  populateDecFundDropdown();
+  renderSalary();
+  applyRoleVisibility();
+}
+
+function exportBackup(){
+  const blob = new Blob([JSON.stringify(data,null,2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'investment_backup_' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+}
+
+function importBackup(e){
+  const file = e.target.files[0];
+  if(!file) return;
+  const reader = new FileReader();
+  reader.onload = function(ev){
+    try{
+      const parsed = JSON.parse(ev.target.result);
+      if(!parsed || !Array.isArray(parsed.transactions)) throw new Error('not a backup');
+      data = parsed;
+      normalizeData();
+      save();
+      render();
+    }catch(err){ showModal('Invalid backup file.', [{label:'OK', onClick:()=>{}}]); }
+  };
+  reader.readAsText(file);
+  e.target.value = '';
+}
+
+load();
+</script>
+</body>
+</html>
